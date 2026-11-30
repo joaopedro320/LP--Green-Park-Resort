@@ -166,3 +166,21 @@ Rodada de correções (10): relatório LIA & IVO (nota 89)
   no index (SLOT 6) e thank_you_view inline no SLOT 8 do obrigado.html.
 - Alts de logos com cidade; lightboxes com src real (mesmo arquivo da 1ª imagem, já em cache).
 - Requisições: removidos dns-prefetch duplicados e o tracking.js externo do index.
+
+========================================================
+Rodada de correções (11): lead no CV CRM + frase do WhatsApp
+========================================================
+- CV CRM: o site chamava https://engeforengenharia.cvcrm.com.br/api/cvio/lead
+  DIRETO do navegador, com os headers "email" e "token". Headers customizados
+  disparam preflight CORS; sem liberação do lado do CV CRM o navegador bloqueia
+  a requisição (o lead não chega) e o token ficava exposto no HTML público.
+- Novo proxy server-side: api/cvcrm-lead.js (Vercel Function). O front envia
+  para /api/cvcrm-lead (mesma origem, sem CORS) via sendBeacon/keepalive, e o
+  servidor repassa ao CV CRM. Payload e resposta do CV CRM ficam em Vercel > Logs.
+- Envio movido para dentro dos handlers de submit já validados (antes disparava
+  mesmo com nome/telefone vazios). E-mail vazio não é mais enviado.
+- Variáveis na Vercel (recomendado): CVCRM_EMAIL, CVCRM_TOKEN,
+  CVCRM_IDEMPREENDIMENTO. Sem elas, usa os valores antigos como fallback.
+  Como o token já esteve público no HTML, vale gerar um novo no CV CRM.
+- WhatsApp pós-formulário: "Olá! Vi o anúncio do Green Park Resort e tenho
+  interesse em saber mais." (obrigado.html e waMsg do index).
