@@ -44,7 +44,31 @@ module.exports = async function handler(req, res) {
   // So envia email quando existe (o form do hero nao tem email; string vazia pode ser rejeitada).
   if (email) payload.email = email;
 
-  try {
+  // Origem do lead (atribuicao). Vai junto para o CV CRM; se o CV CRM recusar
+  // algum desses campos, o lead e reenviado so com o basico (nunca se perde).
+  const txt = (k) => String(dados[k] || '').trim().slice(0, 500);
+  const canal = txt('lead_canal'), fonte = txt('lead_fonte');
+  const origem = {};
+  if (fonte || canal) origem.midia = [canal, fonte].filter(Boolean).join(' - ');
+  origem.conversao = ['Site Green Park', txt('origem')].filter(Boolean).join(' - ');
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach((k) => {
+    if (txt(k)) origem[k] = txt(k);
+  });
+  const resumo = [
+    'Origem: ' + ([canal, fonte].filter(Boolean).join(' - ') || 'nao identificada'),
+    txt('tipologia') && 'Tipologia: ' + txt('tipologia'),
+    txt('utm_campaign') && 'Campanha: ' + txt('utm_campaign'),
+    txt('utm_content') && 'Anuncio/conteudo: ' + txt('utm_content'),
+    txt('utm_term') && 'Termo: ' + txt('utm_term'),
+    txt('gclid') && 'gclid: ' + txt('gclid'),
+    txt('fbclid') && 'fbclid: ' + txt('fbclid'),
+    txt('referrer') && 'Veio de: ' + txt('referrer'),
+    txt('url_entrada') && 'URL de entrada: ' + txt('url_entrada'),
+    txt('url_conversao') && 'URL do formulario: ' + txt('url_conversao')
+  ].filter(Boolean).join(' | ');
+  origem.observacoes = resumo;
+
+  async function enviar(body) {
     const r = await fetch(CVCRM_URL, {
       method: 'POST',
       headers: {
@@ -52,17 +76,32 @@ module.exports = async function handler(req, res) {
         'email': CVCRM_EMAIL,
         'token': CVCRM_TOKEN
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(body)
     });
     const texto = await r.text();
     let resposta;
     try { resposta = JSON.parse(texto); } catch (e) { resposta = { bruto: texto }; }
+    const ok = r.ok && !(resposta && (resposta.sucesso === false || resposta.sucesso === 'false'));
+    return { ok, status: r.status, resposta };
+  }
 
-    // Aparece em Vercel > Logs: payload enviado e resposta do CV CRM.
-    console.log('[CVCRM] origem=%s status=%s payload=%j resposta=%j',
-      dados.origem || '-', r.status, payload, resposta);
+  try {
+    let enviado = Object.assign({}, payload, origem);
+    let res1 = await enviar(enviado);
+    let fallback = false;
+    if (!res1.ok) {
+      console.warn('[CVCRM] recusou com campos de origem, reenviando so o basico. status=%s resposta=%j',
+        res1.status, res1.resposta);
+      fallback = true;
+      enviado = payload;
+      res1 = await enviar(enviado);
+    }
 
-    return res.status(r.ok ? 200 : 502).json({ enviado: payload, status: r.status, resposta: resposta });
+    // Aparece em Vercel > Logs: origem do lead, payload enviado e resposta do CV CRM.
+    console.log('[CVCRM] form=%s canal=%s fonte=%s status=%s fallback=%s payload=%j resposta=%j',
+      dados.origem || '-', canal || '-', fonte || '-', res1.status, fallback, enviado, res1.resposta);
+
+    return res.status(res1.ok ? 200 : 502).json({ enviado, fallback, status: res1.status, resposta: res1.resposta });
   } catch (err) {
     console.error('[CVCRM] erro de rede', err);
     return res.status(502).json({ enviado: payload, erro: String(err) });

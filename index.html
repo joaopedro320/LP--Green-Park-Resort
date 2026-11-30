@@ -2709,6 +2709,105 @@ body  { overflow-x: hidden; }
 <!-- O envio para o CV CRM agora passa pelo proxy /api/cvcrm-lead (api/cvcrm-lead.js),
      chamado por enviarLeadCVCRM() nos handlers de submit dos formulários (fim da página).
      Não chamar o CV CRM direto do navegador: bloqueio de CORS + token exposto. -->
+<script>
+/* ============================================================
+   ORIGEM DO LEAD (atribuição)
+   Lê UTMs, gclid/fbclid, referrer e a URL completa de entrada e
+   classifica o canal: Tráfego pago (Google Ads / Meta Ads / outro),
+   Campanha (UTM sem mídia paga), Orgânico (busca), Social orgânico,
+   Referência (outro site) ou Direto.
+   Guarda por 30 dias (último toque não direto): se a pessoa entrar por
+   um anúncio e voltar depois digitando a URL, o lead continua
+   atribuído ao anúncio.
+   ============================================================ */
+window.leadOrigem = (function () {
+  var CHAVE = 'gp_lead_origem', DIAS = 30;
+  var qs = new URLSearchParams(location.search);
+  var p = function (k) { return (qs.get(k) || '').trim(); };
+  var ref = document.referrer || '';
+  var refHost = '';
+  try { refHost = ref ? new URL(ref).hostname.replace(/^www\./, '') : ''; } catch (e) {}
+  if (refHost && refHost === location.hostname.replace(/^www\./, '')) { refHost = ''; ref = ''; } // navegação interna
+
+  var u = {
+    utm_source: p('utm_source'), utm_medium: p('utm_medium'), utm_campaign: p('utm_campaign'),
+    utm_content: p('utm_content'), utm_term: p('utm_term'),
+    gclid: p('gclid') || p('gbraid') || p('wbraid'), fbclid: p('fbclid')
+  };
+  var src = u.utm_source.toLowerCase(), med = u.utm_medium.toLowerCase();
+  var pago = /(cpc|ppc|paid|pago|ads|anuncio|cpm|display|trafego)/.test(med);
+  var ehGoogle = /google|adwords|gads/.test(src), ehMeta = /facebook|instagram|meta|^fb$|^ig$/.test(src);
+
+  function nomeRede(h) {
+    if (/google\./.test(h)) return 'Google';
+    if (/bing\./.test(h)) return 'Bing';
+    if (/yahoo\./.test(h)) return 'Yahoo';
+    if (/duckduckgo\./.test(h)) return 'DuckDuckGo';
+    if (/instagram\./.test(h)) return 'Instagram';
+    if (/facebook\.|fb\.me/.test(h)) return 'Facebook';
+    if (/youtube\.|youtu\.be/.test(h)) return 'YouTube';
+    if (/tiktok\./.test(h)) return 'TikTok';
+    if (/linkedin\.|lnkd\.in/.test(h)) return 'LinkedIn';
+    if (/^t\.co$|twitter\.|x\.com/.test(h)) return 'X/Twitter';
+    if (/whatsapp\.|wa\.me/.test(h)) return 'WhatsApp';
+    return '';
+  }
+
+  var canal, fonte;
+  if (u.gclid || (ehGoogle && pago)) {
+    canal = 'Tráfego pago'; fonte = 'Google Ads';
+  } else if (ehMeta && pago) {
+    canal = 'Tráfego pago'; fonte = 'Meta Ads (' + (u.utm_source || 'Facebook/Instagram') + ')';
+  } else if (u.utm_source && pago) {
+    canal = 'Tráfego pago'; fonte = u.utm_source;
+  } else if (u.utm_source || u.utm_campaign) {
+    canal = 'Campanha (UTM)'; fonte = [u.utm_source, u.utm_medium].filter(Boolean).join(' / ') || u.utm_campaign;
+  } else if (u.fbclid) {
+    canal = 'Social'; fonte = 'Facebook/Instagram (link sem UTM)';
+  } else if (refHost) {
+    var rede = nomeRede(refHost);
+    if (/^(Google|Bing|Yahoo|DuckDuckGo)$/.test(rede)) { canal = 'Orgânico'; fonte = rede + ' (busca)'; }
+    else if (rede) { canal = 'Social orgânico'; fonte = rede; }
+    else { canal = 'Referência'; fonte = refHost; }
+  } else {
+    canal = 'Direto'; fonte = 'Acesso direto ao site (URL digitada, favorito ou link sem rastreio)';
+  }
+
+  var atual = {
+    lead_canal: canal, lead_fonte: fonte,
+    utm_source: u.utm_source, utm_medium: u.utm_medium, utm_campaign: u.utm_campaign,
+    utm_content: u.utm_content, utm_term: u.utm_term, gclid: u.gclid, fbclid: u.fbclid,
+    referrer: ref, url_entrada: location.href, data_entrada: new Date().toISOString()
+  };
+
+  var salvo = null;
+  try { salvo = JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) {}
+  if (salvo && (Date.now() - new Date(salvo.data_entrada).getTime()) > DIAS * 864e5) salvo = null;
+
+  var final = (canal === 'Direto' && salvo) ? salvo : atual;
+  if (final === atual) { try { localStorage.setItem(CHAVE, JSON.stringify(atual)); } catch (e) {} }
+  return final;
+})();
+
+/* Preenche a div oculta .lead-origem de cada formulário */
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.lead-origem input').forEach(function (i) {
+    if (i.name === 'url_conversao') i.value = location.href;
+    else i.value = (window.leadOrigem && window.leadOrigem[i.name]) || '';
+  });
+});
+
+/* Lê a div oculta do formulário (com fallback para window.leadOrigem) */
+function lerOrigem(form) {
+  var o = {};
+  var campos = ['lead_canal','lead_fonte','utm_source','utm_medium','utm_campaign','utm_content','utm_term','gclid','fbclid','referrer','url_entrada','url_conversao'];
+  campos.forEach(function (k) {
+    var i = form.querySelector('.lead-origem [name="' + k + '"]');
+    o[k] = (i && i.value) || (window.leadOrigem && window.leadOrigem[k]) || (k === 'url_conversao' ? location.href : '');
+  });
+  return o;
+}
+</script>
 <!-- [/QH4 SLOT 5] -->
 <!-- [QH4 SLOT 4] Google Tag Manager (noscript) -->
 <noscript><iframe height="0" src="https://www.googletagmanager.com/ns.html?id=GTM-NNXVL6C3" style="display:none;visibility:hidden" width="0"></iframe></noscript>
@@ -2784,6 +2883,21 @@ body  { overflow-x: hidden; }
 </select>
 </div>
 <div class="fcta"><button class="btn btn-terra" type="submit">Garantir condições exclusivas</button></div>
+<!-- Origem do lead (preenchido via JS) -->
+<div class="lead-origem" hidden aria-hidden="true">
+<input type="hidden" name="lead_canal"/>
+<input type="hidden" name="lead_fonte"/>
+<input type="hidden" name="utm_source"/>
+<input type="hidden" name="utm_medium"/>
+<input type="hidden" name="utm_campaign"/>
+<input type="hidden" name="utm_content"/>
+<input type="hidden" name="utm_term"/>
+<input type="hidden" name="gclid"/>
+<input type="hidden" name="fbclid"/>
+<input type="hidden" name="referrer"/>
+<input type="hidden" name="url_entrada"/>
+<input type="hidden" name="url_conversao"/>
+</div>
 </form>
 <p class="f-disc">Consulte condições. Sujeito à aprovação de crédito. Valores sujeitos a alteração.</p>
 </div>
@@ -3384,6 +3498,21 @@ body  { overflow-x: hidden; }
 <div class="ff-cta">
 <button class="btn btn-terra" type="submit">Garantir minha unidade</button>
 </div>
+<!-- Origem do lead (preenchido via JS) -->
+<div class="lead-origem" hidden aria-hidden="true">
+<input type="hidden" name="lead_canal"/>
+<input type="hidden" name="lead_fonte"/>
+<input type="hidden" name="utm_source"/>
+<input type="hidden" name="utm_medium"/>
+<input type="hidden" name="utm_campaign"/>
+<input type="hidden" name="utm_content"/>
+<input type="hidden" name="utm_term"/>
+<input type="hidden" name="gclid"/>
+<input type="hidden" name="fbclid"/>
+<input type="hidden" name="referrer"/>
+<input type="hidden" name="url_entrada"/>
+<input type="hidden" name="url_conversao"/>
+</div>
 </form>
 <p class="disc" style="color:rgba(51,36,26,.5);margin-top:13px;text-align:center">Consulte condições. Sujeito à aprovação de crédito. Valores sujeitos a alteração.</p>
 </div>
@@ -3552,11 +3681,12 @@ document.getElementById('form-hero').addEventListener('submit', function(e) {
   const tp = this.querySelector('#h-tip').value;
   if(!n || !t) return;
 
-  salvarLead({
+  const og = lerOrigem(this);
+  salvarLead(Object.assign({
     nome: n, whatsapp: t, tipologia: tp, email: '',
     origem: 'Formulário Hero', data: new Date().toISOString()
-  });
-  enviarLeadCVCRM({ nome: n, telefone: t, email: '', origem: 'Formulário Hero' });
+  }, og));
+  enviarLeadCVCRM(Object.assign({ nome: n, telefone: t, email: '', tipologia: tp, origem: 'Formulário Hero' }, og));
 
   // obrigado.html dispara a conversão e depois leva para o WhatsApp
   irParaObrigado('hero');
@@ -3570,11 +3700,12 @@ document.getElementById('form-ff').addEventListener('submit', function(e) {
   const em = this.querySelector('#f-email').value.trim();
   if(!n || !t) return;
 
-  salvarLead({
+  const og = lerOrigem(this);
+  salvarLead(Object.assign({
     nome: n, whatsapp: t, tipologia: tp, email: em,
     origem: 'Formulário Final', data: new Date().toISOString()
-  });
-  enviarLeadCVCRM({ nome: n, telefone: t, email: em, origem: 'Formulário Final' });
+  }, og));
+  enviarLeadCVCRM(Object.assign({ nome: n, telefone: t, email: em, tipologia: tp, origem: 'Formulário Final' }, og));
 
   irParaObrigado('final');
 });
@@ -4312,7 +4443,12 @@ lb.addEventListener('touchend',e=>{const dx=tsx-e.changedTouches[0].clientX;if(M
       event: 'generate_lead',
       form_id: f.id,
       lead_origem: f.id === 'form-hero' ? 'Formulário Hero' : 'Formulário Final',
-      tipologia: tip ? tip.value : ''
+      tipologia: tip ? tip.value : '',
+      lead_canal: (window.leadOrigem || {}).lead_canal || '',
+      lead_fonte: (window.leadOrigem || {}).lead_fonte || '',
+      utm_source: (window.leadOrigem || {}).utm_source || '',
+      utm_medium: (window.leadOrigem || {}).utm_medium || '',
+      utm_campaign: (window.leadOrigem || {}).utm_campaign || ''
     });
   }, true);
 })();
