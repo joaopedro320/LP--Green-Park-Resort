@@ -89,6 +89,17 @@ module.exports = async function handler(req, res) {
     let enviado = Object.assign({}, payload, origem);
     let res1 = await enviar(enviado);
     let fallback = false;
+    // "erro_ao_alterar_lead": ja existe lead com esse telefone/e-mail no CV CRM e
+    // ele nao permitiu atualizar o cadastro. Nao tem a ver com os campos de origem,
+    // entao reenviar so o basico nao adianta (falha igual).
+    const msg = (r) => String((r && (r.mensagem || r.message || r.bruto)) || '');
+    if (!res1.ok && /alterar/i.test(msg(res1.resposta))) {
+      console.warn('[CVCRM] LEAD JA EXISTE no CV CRM (mesmo telefone/e-mail) e o CV CRM nao permitiu atualizar. ' +
+        'Nao e erro do site. form=%s canal=%s fonte=%s payload=%j resposta=%j',
+        dados.origem || '-', canal || '-', fonte || '-', enviado, res1.resposta);
+      return res.status(409).json({ enviado, duplicado: true, status: res1.status, resposta: res1.resposta });
+    }
+
     if (!res1.ok) {
       console.warn('[CVCRM] recusou com campos de origem, reenviando so o basico. status=%s resposta=%j',
         res1.status, res1.resposta);
