@@ -166,3 +166,50 @@ Rodada de correções (10): relatório LIA & IVO (nota 89)
   no index (SLOT 6) e thank_you_view inline no SLOT 8 do obrigado.html.
 - Alts de logos com cidade; lightboxes com src real (mesmo arquivo da 1ª imagem, já em cache).
 - Requisições: removidos dns-prefetch duplicados e o tracking.js externo do index.
+
+========================================================
+Rodada de correções (11): lead no CV CRM + frase do WhatsApp
+========================================================
+- CV CRM: o site chamava https://engeforengenharia.cvcrm.com.br/api/cvio/lead
+  DIRETO do navegador, com os headers "email" e "token". Headers customizados
+  disparam preflight CORS; sem liberação do lado do CV CRM o navegador bloqueia
+  a requisição (o lead não chega) e o token ficava exposto no HTML público.
+- Novo proxy server-side: api/cvcrm-lead.js (Vercel Function). O front envia
+  para /api/cvcrm-lead (mesma origem, sem CORS) via sendBeacon/keepalive, e o
+  servidor repassa ao CV CRM. Payload e resposta do CV CRM ficam em Vercel > Logs.
+- Envio movido para dentro dos handlers de submit já validados (antes disparava
+  mesmo com nome/telefone vazios). E-mail vazio não é mais enviado.
+- Variáveis na Vercel (recomendado): CVCRM_EMAIL, CVCRM_TOKEN,
+  CVCRM_IDEMPREENDIMENTO. Sem elas, usa os valores antigos como fallback.
+  Como o token já esteve público no HTML, vale gerar um novo no CV CRM.
+- WhatsApp pós-formulário: "Olá! Vi o anúncio do Green Park Resort e tenho
+  interesse em saber mais." (obrigado.html e waMsg do index).
+
+========================================================
+Rodada de correções (12): identificação da origem do lead
+========================================================
+- Script de atribuição no início do <body> (SLOT 5): lê utm_source, utm_medium,
+  utm_campaign, utm_content, utm_term, gclid/gbraid/wbraid, fbclid, o referrer e a
+  URL completa de entrada, e classifica o canal:
+    Tráfego pago   -> Google Ads (gclid ou utm google + cpc), Meta Ads (utm
+                      facebook/instagram/ig/fb + mídia paga) ou outra fonte paga
+    Campanha (UTM) -> tem UTM mas a mídia não é paga (ex.: link da bio, e-mail)
+    Orgânico       -> veio da busca (Google, Bing, Yahoo, DuckDuckGo) sem UTM
+    Social orgânico-> veio de Instagram, Facebook, YouTube, TikTok, LinkedIn etc.
+    Referência     -> veio de outro site (mostra o domínio)
+    Direto         -> sem UTM e sem referrer
+- Guarda por 30 dias o último toque não direto (localStorage): quem entrou por
+  anúncio e voltou depois digitando a URL continua atribuído ao anúncio.
+- Div oculta <div class="lead-origem"> dentro dos dois formulários, com os campos
+  lead_canal, lead_fonte, utm_*, gclid, fbclid, referrer, url_entrada, url_conversao.
+- Os campos vão para: planilha (novas colunas, ver abaixo), CV CRM (via proxy) e
+  dataLayer (generate_lead com lead_canal, lead_fonte, utm_source/medium/campaign).
+- CV CRM: o proxy envia midia ("Canal - Fonte"), conversao, utm_* e observacoes
+  (resumo legível com campanha, anúncio, tipologia e URLs). Se o CV CRM recusar
+  algum desses campos, o lead é reenviado só com nome/telefone/e-mail (não se
+  perde) e o log da Vercel mostra "recusou com campos de origem".
+- PLANILHA: o Apps Script recebe os novos parâmetros (lead_canal, lead_fonte,
+  utm_source, utm_medium, utm_campaign, utm_content, utm_term, gclid, fbclid,
+  referrer, url_entrada, url_conversao). Se o script grava por nome de coluna,
+  basta criar essas colunas no cabeçalho; se grava em ordem fixa, precisa
+  ajustar o appendRow do script.
