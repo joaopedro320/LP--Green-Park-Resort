@@ -213,3 +213,32 @@ Rodada de correções (12): identificação da origem do lead
   referrer, url_entrada, url_conversao). Se o script grava por nome de coluna,
   basta criar essas colunas no cabeçalho; se grava em ordem fixa, precisa
   ajustar o appendRow do script.
+
+========================================================
+Rodada de correções (13): campo "origem" do CV CRM (retorno do suporte CV)
+========================================================
+Problema: no teste com UTM (lead 46862) a mídia chegou certa, mas o campo
+"origem" não era enviado e o CV preencheu sozinho com "Painel Gestor".
+Documentação: https://desenvolvedor.cvcrm.com.br/reference/postlead-1
+
+- api/cvcrm-lead.js agora envia "origem" com a sigla da lista do CV:
+    Tráfego pago Google Ads ............ GO (Google)
+    Tráfego pago Meta Ads .............. FB (Facebook) ou IG (Instagram)
+    Tráfego pago outra fonte ........... MP (Mídia Paga)
+    Campanha (UTM) ..................... sigla da rede (IG, FB, GO, EM, TT, LK...) ou OP
+    Orgânico (busca) ................... BO (Busca Orgânica)
+    Social orgânico .................... sigla da rede ou SC (Social)
+    Referência (outro site) ............ RF (Referência)
+    Direto ............................. TD (Tráfego Direto)
+    Sem classificação .................. SI (WebSite)
+- "midia" e "conversao" mantidos no formato que o suporte confirmou como certo
+  (ex.: "Tráfego pago - Google Ads" / "Site Green Park - Formulário Hero").
+  Acesso direto agora vai como "Tráfego direto" (limite de 45 caracteres).
+- permitir_alteracao: true. Sem ele, lead com telefone/e-mail já cadastrado
+  dava "erro_ao_alterar_lead". Com ele, o CV registra a nova conversão no lead
+  existente (a origem do lead nunca muda; vira a origem da conversão).
+- interacoes: anotação (tipo "A") no lead com tipologia, UTMs, gclid/fbclid e
+  URLs, já que a API não tem campos próprios de UTM.
+- Se o CV recusar o envio: tenta de novo sem a anotação (mantendo origem e
+  mídia) e, por último, só com o básico. O lead nunca se perde.
+- idempreendimento enviado como número (o tipo da documentação).
