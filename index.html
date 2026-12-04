@@ -2916,15 +2916,16 @@ function lerOrigem(form) {
 <script>
 /* ============================================================
    AUTOMAÇÃO — "Entrada em até Nx"
-   O número de parcelas da entrada cai 1 todo dia 2 de cada mês
-   (horário de Brasília). Para ajustar, mude só o CONFIG abaixo.
-   - base: valor que vale a partir do dia 2 do mês/ano indicados
+   O número de parcelas da entrada cai 1 no ÚLTIMO DIA de cada mês
+   (à meia-noite, horário de Brasília): 31/12, 31/01, 28 ou 29/02...
+   Para ajustar, mude só o CONFIG abaixo.
+   - base: valor que vale no mês/ano indicados, até o último dia dele
    - minimo: piso; a contagem nunca desce abaixo dele
    - fixo: coloque um número (ex.: 40) para congelar o valor
            manualmente; deixe null para a contagem automática
    ============================================================ */
 (function(){
-  var CONFIG = { base: 62, anoBase: 2026, mesBase: 12, diaVirada: 2, minimo: 1, fixo: null };
+  var CONFIG = { base: 62, anoBase: 2026, mesBase: 12, minimo: 1, fixo: null };
 
   function hojeBrasilia(){
     var d = new Date();
@@ -2941,7 +2942,8 @@ function lerOrigem(form) {
     if (typeof CONFIG.fixo === 'number') return CONFIG.fixo;
     var h = hojeBrasilia();
     var meses = (h.a - CONFIG.anoBase) * 12 + (h.m - CONFIG.mesBase);
-    if (h.d < CONFIG.diaVirada) meses -= 1;
+    var ultimoDia = new Date(h.a, h.m, 0).getDate();
+    if (h.d >= ultimoDia) meses += 1;
     return Math.max(CONFIG.minimo, CONFIG.base - meses);
   }
 
