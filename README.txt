@@ -245,11 +245,12 @@ Documentação: https://desenvolvedor.cvcrm.com.br/reference/postlead-1
 
 AUTOMAÇÃO — "ENTRADA EM ATÉ Nx"
 - O número de parcelas da entrada (faixa abaixo do hero e bloco de condições)
-  cai 1 automaticamente todo dia 2 de cada mês, no horário de Brasília.
-  Base: 62x a partir de 02/12/2026 -> 61x em 02/01/2027 -> 60x em 02/02/2027...
+  cai 1 automaticamente no ÚLTIMO DIA de cada mês, à meia-noite (Brasília).
+  Base: 62x em dez/2026 -> 61x em 31/12/2026 -> 60x em 31/01/2027 ->
+  59x em 28/02/2027 -> 58x em 31/03/2027... (fevereiro bissexto: dia 29).
 - O cálculo roda no navegador (script logo após a faixa #strip no index.html),
   então não precisa de deploy nem de ajuste manual todo mês.
 - Para mudar, edite só o CONFIG no script:
-  base/anoBase/mesBase = ponto de partida; minimo = piso (nunca desce abaixo);
+  base/anoBase/mesBase = ponto de partida (vale até o último dia desse mês); minimo = piso (nunca desce abaixo);
   fixo = número para congelar o valor manualmente (null = automático).
 - Os elementos atualizados têm o atributo data-entrada-parcelas.
